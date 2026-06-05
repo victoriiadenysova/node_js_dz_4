@@ -1,0 +1,263 @@
+@baseUrl = http://localhost:3000
+@accessToken = paste_access_token_after_register_or_login
+@otherAccessToken = paste_access_token_after_other_user_register
+
+# Захищені маршрути: Authorization: Bearer {{accessToken}}
+# Порядок для 403: (1) register ivan → accessToken, (2) POST announcement id=1,
+# (3) register other_user → otherAccessToken, (4) PATCH/DELETE id=1 з otherAccessToken
+
+### ─── Auth ───────────────────────────────────────────────────────────────────
+
+### 1. Реєстрація — скопіюйте accessToken у @accessToken (очікуємо 201)
+POST {{baseUrl}}/auth/register
+Content-Type: application/json
+
+{
+  "username": "ivan_petrenko",
+  "password": "secret12",
+  "name": "Іван"
+}
+
+###
+
+### 1b. Реєстрація з існуючим username — очікуємо 409
+POST {{baseUrl}}/auth/register
+Content-Type: application/json
+
+{
+  "username": "ivan_petrenko",
+  "password": "secret12",
+  "name": "Дублікат"
+}
+
+###
+
+### 2. Вхід — нова пара токенів; refresh у HttpOnly cookie (очікуємо 200)
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{
+  "username": "ivan_petrenko",
+  "password": "secret12"
+}
+
+###
+
+### 2b. Вхід з невірним паролем — очікуємо 401, message: Invalid credentials
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{
+  "username": "ivan_petrenko",
+  "password": "wrong_password"
+}
+
+###
+
+### 2c. Вхід з неіснуючим username — очікуємо 401, той самий message
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{
+  "username": "nobody",
+  "password": "secret12"
+}
+
+###
+
+### 3a. Оновлення токенів: лише cookie
+POST {{baseUrl}}/auth/refresh
+
+###
+
+### 3b. Оновлення токенів: refresh у тілі
+POST {{baseUrl}}/auth/refresh
+Content-Type: application/json
+
+{
+  "refreshToken": "paste_refresh_token_here"
+}
+
+###
+
+### 4. Профіль поточного користувача — Bearer JWT
+GET {{baseUrl}}/auth/me
+Authorization: Bearer {{accessToken}}
+
+###
+
+### 4b. GET /auth/me без Authorization — очікуємо 401
+GET {{baseUrl}}/auth/me
+
+###
+
+### 5. Вихід — інвалідація refresh у БД та очищення cookie (очікуємо 200)
+POST {{baseUrl}}/auth/logout
+Authorization: Bearer {{accessToken}}
+
+###
+
+### 5b. POST /auth/logout без Authorization — очікуємо 401
+POST {{baseUrl}}/auth/logout
+
+###
+
+### ─── Auth: другий користувач (для 403) ─────────────────────────────────────
+
+### 6. Реєстрація other_user — скопіюйте accessToken у @otherAccessToken (201)
+POST {{baseUrl}}/auth/register
+Content-Type: application/json
+
+{
+  "username": "other_user",
+  "password": "secret99",
+  "name": "Інший"
+}
+
+###
+
+### ─── Захищені маршрути без токена (401) ─────────────────────────────────────
+
+### 7. POST /announcements без Authorization — очікуємо 401
+POST {{baseUrl}}/announcements
+Content-Type: application/json
+
+{
+  "title": "Тест без токена",
+  "description": "Опис достатньої довжини для валідації",
+  "price": 100,
+  "category": "sale",
+  "contactInfo": "0990000000"
+}
+
+###
+
+### 8. PATCH без Authorization — очікуємо 401
+PATCH {{baseUrl}}/announcements/1
+Content-Type: application/json
+
+{
+  "price": 1
+}
+
+###
+
+### 9. DELETE без Authorization — очікуємо 401
+DELETE {{baseUrl}}/announcements/1
+
+###
+
+### ─── GET /announcements ─────────────────────────────────────────────────────
+
+### 10. Отримати всі оголошення (без параметрів)
+GET {{baseUrl}}/announcements
+
+###
+
+### 11. Пошук по назві
+GET {{baseUrl}}/announcements?search=ноутбук
+
+###
+
+### 12. Сортування та пагінація
+GET {{baseUrl}}/announcements?sort=oldest&page=1
+
+###
+
+### ─── GET /announcements/:id ──────────────────────────────────────────────────
+
+### 13. Оголошення за id (існує)
+GET {{baseUrl}}/announcements/1
+
+###
+
+### 14. Оголошення за id (немає) — очікуємо 404
+GET {{baseUrl}}/announcements/99999
+
+###
+
+### ─── POST /announcements ─────────────────────────────────────────────────────
+
+### 15. Створити оголошення (ivan) — очікуємо 201; потрібен Bearer
+POST {{baseUrl}}/announcements
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "title": "Продам ноутбук ASUS",
+  "description": "Відмінний стан, 16GB RAM, SSD 512GB, без подряпин",
+  "price": 18000,
+  "category": "sale",
+  "contactInfo": "0991234567"
+}
+
+###
+
+### 16. Створити з невалідними даними — очікуємо 400
+POST {{baseUrl}}/announcements
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "title": "Ні",
+  "description": "Коротко",
+  "price": -100,
+  "category": "unknown",
+  "contactInfo": "12"
+}
+
+###
+
+### ─── PATCH /announcements/:id ───────────────────────────────────────────────
+
+### 17. Оновлення власником — очікуємо 200
+PATCH {{baseUrl}}/announcements/1
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "price": 15000,
+  "description": "Ціну знижено! Відмінний стан, 16GB RAM, SSD 512GB"
+}
+
+###
+
+### 18. PATCH чужого оголошення (other_user) — очікуємо 403
+PATCH {{baseUrl}}/announcements/1
+Authorization: Bearer {{otherAccessToken}}
+Content-Type: application/json
+
+{
+  "price": 1
+}
+
+###
+
+### 19. PATCH неіснуючого id — очікуємо 404
+PATCH {{baseUrl}}/announcements/99999
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "price": 5000
+}
+
+###
+
+### ─── DELETE /announcements/:id ──────────────────────────────────────────────
+
+### 20. DELETE чужого оголошення (other_user) — очікуємо 403
+DELETE {{baseUrl}}/announcements/1
+Authorization: Bearer {{otherAccessToken}}
+
+###
+
+### 21. Видалити власником — очікуємо 204
+DELETE {{baseUrl}}/announcements/1
+Authorization: Bearer {{accessToken}}
+
+###
+
+### 22. DELETE неіснуючого id — очікуємо 404
+DELETE {{baseUrl}}/announcements/99999
+Authorization: Bearer {{accessToken}}
